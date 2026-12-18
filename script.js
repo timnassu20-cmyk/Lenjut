@@ -70,6 +70,7 @@ const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let photoPreviewUrl = null;
 let selectedPhotoFile = null;
+let archivePhotos = [];
 const maxArchivePhotos = 20;
 
 function setArchiveStatus(message, state = 'info') {
@@ -163,6 +164,7 @@ function renderStories(stories) {
 
 function renderPhotos(photos) {
   if (!photoList || !photoEmpty) return;
+  archivePhotos = photos;
   photoList.replaceChildren();
   photoCount.textContent = `${photos.length}/${maxArchivePhotos}`;
   photoEmpty.hidden = photos.length > 0;
@@ -391,11 +393,21 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     try {
       const compressedPhoto = await preparePhoto(file);
       setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
-      await callArchive('upload', { image: compressedPhoto, caption: photoCaptionInput.value.trim() });
+      const uploadResult = await callArchive('upload', { image: compressedPhoto, caption: photoCaptionInput.value.trim() });
       photoUploadForm.reset();
       selectedPhotoFile = null;
       clearPhotoPreview();
-      await refreshArchive();
+      if (uploadResult.photo) {
+        const existing = archivePhotos.filter((photo) => photo.id !== uploadResult.photo.id);
+        renderPhotos([uploadResult.photo, ...existing]);
+      }
+      try {
+        await refreshArchive();
+      } catch (refreshError) {
+        // The upload itself succeeded; keep the local photo and report it separately.
+        setArchiveStatus('Foto berhasil disimpan, tetapi daftar belum dapat dimuat ulang.', 'success');
+        return;
+      }
       setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
     } catch (error) {
       setArchiveStatus(error.message || 'Unggah foto gagal.', 'error');

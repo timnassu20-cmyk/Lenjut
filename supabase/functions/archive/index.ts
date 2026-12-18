@@ -222,12 +222,29 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
           headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
           body: image,
         });
-        if (!uploaded.ok) throw new Error("Upload foto privat gagal.");
+        if (!uploaded.ok) {
+          let detail = "";
+          try {
+            const uploadedError = await uploaded.json();
+            detail = typeof uploadedError.message === "string" ? ` ${uploadedError.message}` : "";
+          } catch {
+            // Keep the storage error generic if Supabase returns a non-JSON response.
+          }
+          throw new Error(`Upload foto privat gagal (${uploaded.status}).${detail}`);
+        }
       } catch (error) {
         await rest(`archive_photos?id=eq.${encodeURIComponent(reservation.id)}`, { method: "DELETE" });
         throw error;
       }
-      return response({ ok: true });
+      return response({
+        ok: true,
+        photo: {
+          id: reservation.id,
+          object_name: reservation.object_name,
+          caption,
+          photoUrl: await storageSignedUrl(reservation.object_name),
+        },
+      });
     }
     default:
       return response({ error: "Permintaan arsip tidak dikenal." }, 400);
