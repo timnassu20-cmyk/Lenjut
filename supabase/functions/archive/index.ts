@@ -64,6 +64,43 @@ async function isValidSession(token: string) {
   return constantTimeEqual(encoder.encode(expected), encoder.encode(parts[2]));
 }
 
+function getRoomPassword(value: unknown) {
+  const password = typeof value === "string" ? value.trim() : "";
+  if (password.length < 12 || password.length > 128) {
+    throw new Error("Sandi ruang rahasia harus 12–128 karakter.");
+  }
+  return password;
+}
+
+async function deriveRoomPasswordHash(password: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 310_000, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return bytesToBase64Url(new Uint8Array(bits));
+}
+
+function decodeBase64Url(value: string) {
+  const base64 = value.replaceAll("-", "+").replaceAll("_", "/");
+  return Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")), (character) => character.charCodeAt(0));
+}
+
+async function makeSecretRoomSession(roomId: string) {
+  const payload = `${roomId}.${Math.floor(Date.now() / 1000) + 3600}.${crypto.randomUUID()}`;
+  return `${payload}.${await hmac(`secret-room-session:${payload}`)}`;
+}
+
+async function getSecretRoomId(token: string) {
+  const parts = token.split(".");
+  if (parts.length !== 4 || !/^[0-9a-f-]{36}$/i.test(parts[0]) || !/^\d+$/.test(parts[1])) return null;
+  if (Number(parts[1]) < Math.floor(Date.now() / 1000)) return null;
+  const payload = `${parts[0]}.${parts[1]}.${parts[2]}`;
+  const expected = await hmac(`secret-room-session:${payload}`);
+  return constantTimeEqual(encoder.encode(expected), encoder.encode(parts[3])) ? parts[0] : null;
+}
+
 function serviceHeaders(extra: Record<string, string> = {}) {
   return { apikey: serviceKey!, Authorization: `Bearer ${serviceKey!}`, ...extra };
 }
@@ -134,6 +171,194 @@ async function unlock(request: Request, body: Record<string, unknown>) {
     body: JSON.stringify({ p_ip_hash: ipHash }),
   });
   return response({ session: await makeSession() });
+}
+
+async function handleSecretRoom(request: Request, body: Record<string, unknown>) {
+  if (body.action === "secret_room_create") {
+    let password: string;
+    try {
+      password = getRoomPassword(body.password);
+    } catch (error) {
+      return response({ error: error instanceof Error ? error.message : "Sandi tidak valid." }, 400);
+    }
+
+    const passwordKey = await hmac(`secret-room-password:${password}`);
+    const existing = await rest(`secret_rooms?password_key=eq.${encodeURIComponent(passwordKey)}&select=id`);
+    if (existing.length) {
+      return response({ error: "Ruang dengan sandi ini sudah ada. Gunakan Buka Ruang untuk masuk." }, 409);
+    }
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    let rows: { id: string }[];
+    try {
+      rows = await rest("secret_rooms?select=id", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          password_key: passwordKey,
+          password_salt: bytesToBase64Url(salt),
+          password_hash: await deriveRoomPasswordHash(password, salt),
+        }),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("duplicate key")) {
+        return response({ error: "Ruang dengan sandi ini sudah ada. Gunakan Buka Ruang untuk masuk." }, 409);
+      }
+      throw error;
+    }
+    const room = rows[0] as { id: string } | undefined;
+    if (!room) throw new Error("Ruang rahasia gagal dibuat.");
+    return response({ session: await makeSecretRoomSession(room.id) }, 201);
+  }
+
+  if (body.action === "secret_room_unlock") {
+    let password: string;
+    try {
+      password = getRoomPassword(body.password);
+    } catch (error) {
+      return response({ error: error instanceof Error ? error.message : "Sandi tidak valid." }, 400);
+    }
+
+    const ipHash = await getIpHash(request);
+    const blocked = await rest("rpc/archive_ip_is_blocked", {
+      method: "POST",
+      body: JSON.stringify({ p_ip_hash: ipHash }),
+    });
+    if (blocked === true) return response({ error: "Terlalu banyak percobaan. Coba lagi setelah 15 menit." }, 429);
+
+    const passwordKey = await hmac(`secret-room-password:${password}`);
+    const rows = await rest(
+      `secret_rooms?password_key=eq.${encodeURIComponent(passwordKey)}&select=id,password_salt,password_hash`,
+    );
+    const room = rows[0] as { id: string; password_salt: string; password_hash: string } | undefined;
+    const derivedHash = await deriveRoomPasswordHash(
+      password,
+      room ? decodeBase64Url(room.password_salt) : new Uint8Array(16),
+    );
+    const matches = Boolean(room && constantTimeEqual(encoder.encode(derivedHash), encoder.encode(room.password_hash)));
+    if (!matches || !room) {
+      await rest("rpc/archive_record_pin_failure", {
+        method: "POST",
+        body: JSON.stringify({ p_ip_hash: ipHash }),
+      });
+      return response({ error: "Ruang tidak ditemukan atau sandi salah." }, 401);
+    }
+
+    await rest("rpc/archive_clear_pin_failures", {
+      method: "POST",
+      body: JSON.stringify({ p_ip_hash: ipHash }),
+    });
+    return response({ session: await makeSecretRoomSession(room.id) });
+  }
+
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const roomId = await getSecretRoomId(token);
+  if (!roomId) return response({ error: "Sesi ruang rahasia berakhir. Masukkan sandi lagi." }, 401);
+
+  switch (body.action) {
+    case "secret_room_list": {
+      const stories = await rest(
+        `secret_room_stories?room_id=eq.${roomId}&select=id,title,body,created_at&order=created_at.desc`,
+      );
+      const photos = await rest(
+        `secret_room_photos?room_id=eq.${roomId}&select=id,object_name,caption,created_at&order=created_at.desc`,
+      );
+      const signedPhotos = await Promise.all(photos.map(async (photo: {
+        id: string;
+        object_name: string;
+        caption: string;
+        created_at: string;
+      }) => ({ ...photo, photoUrl: await storageSignedUrl(photo.object_name) })));
+      return response({ stories, photos: signedPhotos });
+    }
+    case "secret_room_story_create": {
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      const story = typeof body.body === "string" ? body.body.trim() : "";
+      if (!title || title.length > 100 || !story || story.length > 5000) {
+        return response({ error: "Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter." }, 400);
+      }
+      const rows = await rest("secret_room_stories?select=id,title,body,created_at", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ room_id: roomId, title, body: story }),
+      });
+      return response({ story: rows[0] }, 201);
+    }
+    case "secret_room_story_delete": {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID cerita tidak valid." }, 400);
+      await rest(
+        `secret_room_stories?id=eq.${encodeURIComponent(id)}&room_id=eq.${roomId}`,
+        { method: "DELETE" },
+      );
+      return response({ ok: true });
+    }
+    case "secret_room_photo_upload": {
+      const caption = typeof body.caption === "string" ? body.caption.trim() : "";
+      if (caption.length > 200) return response({ error: "Caption foto maksimal 200 karakter." }, 400);
+      const image = body.image instanceof Uint8Array ? body.image : new Uint8Array();
+      if (image.length > 8 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+        return response({ error: "Pilih foto JPEG dengan ukuran maksimal 8 MB." }, 400);
+      }
+      let reservations: { id: string; object_name: string }[];
+      try {
+        reservations = await rest("rpc/archive_reserve_secret_room_photo", {
+          method: "POST",
+          body: JSON.stringify({ p_room_id: roomId, p_caption: caption }),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("maksimal 20 foto")) {
+          return response({ error: error.message }, 409);
+        }
+        throw error;
+      }
+      const reservation = reservations[0] as { id: string; object_name: string } | undefined;
+      if (!reservation) throw new Error("Tidak dapat menyiapkan penyimpanan foto.");
+      try {
+        const uploaded = await fetch(
+          `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(reservation.object_name)}`,
+          {
+            method: "POST",
+            headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
+            body: image,
+          },
+        );
+        if (!uploaded.ok) throw new Error(`Upload foto privat gagal (${uploaded.status}).`);
+      } catch (error) {
+        await rest(`secret_room_photos?id=eq.${encodeURIComponent(reservation.id)}`, { method: "DELETE" });
+        throw error;
+      }
+      return response({
+        ok: true,
+        photo: {
+          id: reservation.id,
+          object_name: reservation.object_name,
+          caption,
+          photoUrl: await storageSignedUrl(reservation.object_name),
+        },
+      });
+    }
+    case "secret_room_photo_delete": {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID foto tidak valid." }, 400);
+      const rows = await rest(
+        `secret_room_photos?id=eq.${encodeURIComponent(id)}&room_id=eq.${roomId}&select=object_name`,
+      );
+      if (!rows.length) return response({ error: "Foto tidak ditemukan." }, 404);
+      const removed = await fetch(
+        `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(rows[0].object_name)}`,
+        { method: "DELETE", headers: serviceHeaders() },
+      );
+      if (!removed.ok) throw new Error("Foto gagal dihapus dari penyimpanan.");
+      await rest(
+        `secret_room_photos?id=eq.${encodeURIComponent(id)}&room_id=eq.${roomId}`,
+        { method: "DELETE" },
+      );
+      return response({ ok: true });
+    }
+    default:
+      return response({ error: "Permintaan ruang rahasia tidak dikenal." }, 400);
+  }
 }
 
 async function handleAuthorized(request: Request, body: Record<string, unknown>) {
@@ -266,12 +491,13 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try {
-    if (new URL(request.url).searchParams.get("action") === "upload") {
+    const action = new URL(request.url).searchParams.get("action");
+    if (action === "upload" || action === "secret_room_photo_upload") {
       if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "image/jpeg") {
         return response({ error: "Format unggahan harus JPEG." }, 415);
       }
       body = {
-        action: "upload",
+        action,
         caption: new URL(request.url).searchParams.get("caption") ?? "",
         image: new Uint8Array(await request.arrayBuffer()),
       };
@@ -284,6 +510,9 @@ Deno.serve(async (request: Request) => {
 
   try {
     if (body.action === "unlock") return await unlock(request, body);
+    if (typeof body.action === "string" && body.action.startsWith("secret_room_")) {
+      return await handleSecretRoom(request, body);
+    }
     return await handleAuthorized(request, body);
   } catch (error) {
     console.error("Archive request failed", error);

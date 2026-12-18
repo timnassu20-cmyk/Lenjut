@@ -21,6 +21,8 @@ Repo ini memiliki workflow untuk deploy otomatis fungsi `archive` ke project Sup
 
 Arsip foto mendukung maksimal 20 foto, masing-masing dengan caption opsional hingga 200 karakter. Foto dapat dihapus dari galeri untuk menyediakan ruang.
 
+Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cerita dan hingga 20 foto. Sandi minimal 12 karakter, disimpan dalam bentuk hash, dan dipakai sebagai satu-satunya cara menemukan ruang. Sandi yang sama membuka ruang yang sama; bagikan hanya kepada orang tepercaya. Jalankan ulang `supabase/schema.sql` setelah pembaruan, lalu deploy fungsi `archive`.
+
 **Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat, menambah, dan menghapus foto serta cerita. Jangan simpan informasi sangat sensitif.
 
 Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwayat commit lama. Menghapusnya sepenuhnya memerlukan penulisan ulang riwayat Git.

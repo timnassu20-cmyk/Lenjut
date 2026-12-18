@@ -20,6 +20,70 @@ alter table public.archive_photos enable row level security;
 revoke all on public.archive_photos from anon, authenticated;
 grant all on public.archive_photos to service_role;
 
+create table if not exists public.secret_rooms (
+  id uuid primary key default gen_random_uuid(),
+  password_key text not null unique,
+  password_salt text not null,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.secret_rooms enable row level security;
+revoke all on public.secret_rooms from anon, authenticated;
+grant all on public.secret_rooms to service_role;
+
+create table if not exists public.secret_room_stories (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.secret_rooms(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 100),
+  body text not null check (char_length(body) between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+alter table public.secret_room_stories enable row level security;
+revoke all on public.secret_room_stories from anon, authenticated;
+grant all on public.secret_room_stories to service_role;
+
+create table if not exists public.secret_room_photos (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.secret_rooms(id) on delete cascade,
+  object_name text not null unique,
+  caption text not null default '' check (char_length(caption) <= 200),
+  created_at timestamptz not null default now()
+);
+alter table public.secret_room_photos enable row level security;
+revoke all on public.secret_room_photos from anon, authenticated;
+grant all on public.secret_room_photos to service_role;
+
+create or replace function public.archive_reserve_secret_room_photo(p_room_id uuid, p_caption text)
+returns table (id uuid, object_name text)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  photo_id uuid := gen_random_uuid();
+  caption_value text := trim(coalesce(p_caption, ''));
+begin
+  if char_length(caption_value) > 200 then
+    raise exception 'Caption foto maksimal 200 karakter.';
+  end if;
+  if not exists (select 1 from public.secret_rooms where secret_rooms.id = p_room_id) then
+    raise exception 'Ruang rahasia tidak ditemukan.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('secret_room_photos:' || p_room_id::text)::bigint);
+  if (select count(*) from public.secret_room_photos where room_id = p_room_id) >= 20 then
+    raise exception 'Ruang ini sudah mencapai batas maksimal 20 foto.';
+  end if;
+
+  insert into public.secret_room_photos (id, room_id, object_name, caption)
+  values (photo_id, p_room_id, photo_id::text || '.jpg', caption_value);
+
+  return query select photo_id, photo_id::text || '.jpg';
+end;
+$$;
+revoke all on function public.archive_reserve_secret_room_photo(uuid, text) from public, anon, authenticated;
+grant execute on function public.archive_reserve_secret_room_photo(uuid, text) to service_role;
+
 create or replace function public.archive_reserve_photo(p_caption text)
 returns table (id uuid, object_name text)
 language plpgsql

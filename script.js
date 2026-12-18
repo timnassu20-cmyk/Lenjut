@@ -61,6 +61,26 @@ const photoCaptionInput = document.querySelector('#photo-caption');
 const photoPreview = document.querySelector('#photo-preview');
 const photoPreviewImage = document.querySelector('#photo-preview-image');
 const photoPreviewCaption = document.querySelector('#photo-preview-caption');
+const secretRoomAccessForm = document.querySelector('#secret-room-access-form');
+const secretRoomPassword = document.querySelector('#secret-room-password');
+const secretRoomStatus = document.querySelector('#secret-room-status');
+const secretRoomActiveStatus = document.querySelector('#secret-room-active-status');
+const secretRoomContent = document.querySelector('#secret-room-content');
+const secretRoomLock = document.querySelector('#secret-room-lock');
+const secretRoomStoryForm = document.querySelector('#secret-room-story-form');
+const secretRoomStoryTitle = document.querySelector('#secret-room-story-title');
+const secretRoomStoryBody = document.querySelector('#secret-room-story-body');
+const secretRoomStoryList = document.querySelector('#secret-room-story-list');
+const secretRoomPhotoList = document.querySelector('#secret-room-photo-list');
+const secretRoomPhotoCount = document.querySelector('#secret-room-photo-count');
+const secretRoomPhotoEmpty = document.querySelector('#secret-room-photo-empty');
+const secretRoomPhotoForm = document.querySelector('#secret-room-photo-form');
+const secretRoomPhotoInput = document.querySelector('#secret-room-photo-file');
+const secretRoomPhotoFileInput = document.querySelector('#secret-room-photo-file-browser');
+const secretRoomPhotoCaption = document.querySelector('#secret-room-photo-caption');
+const secretRoomPhotoPreview = document.querySelector('#secret-room-photo-preview');
+const secretRoomPhotoPreviewImage = document.querySelector('#secret-room-photo-preview-image');
+const secretRoomPhotoPreviewCaption = document.querySelector('#secret-room-photo-preview-caption');
 const archiveUploadStatus = document.createElement('p');
 archiveUploadStatus.className = 'archive-status';
 archiveUploadStatus.setAttribute('role', 'status');
@@ -68,9 +88,12 @@ archiveUploadStatus.setAttribute('aria-live', 'polite');
 photoUploadForm?.append(archiveUploadStatus);
 const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
+let secretRoomSession = null;
 let photoPreviewUrl = null;
 let selectedPhotoFile = null;
 let archivePhotos = [];
+let secretRoomPhotos = [];
+let secretRoomStories = [];
 const maxArchivePhotos = 20;
 
 function setArchiveStatus(message, state = 'info') {
@@ -80,6 +103,14 @@ function setArchiveStatus(message, state = 'info') {
   }
   archiveUploadStatus.textContent = message;
   archiveUploadStatus.dataset.state = state;
+}
+
+function setSecretRoomStatus(message, state = 'info') {
+  for (const target of [secretRoomStatus, secretRoomActiveStatus]) {
+    if (!target) continue;
+    target.textContent = message;
+    target.dataset.state = state;
+  }
 }
 
 function getArchiveConfig() {
@@ -93,9 +124,10 @@ function getArchiveConfig() {
 
 async function callArchive(action, data = {}, session = archiveSession) {
   const { url, anonKey } = getArchiveConfig();
-  const imageUpload = action === 'upload' && data.image instanceof Blob;
+  const imageUpload = ['upload', 'secret_room_photo_upload'].includes(action) && data.image instanceof Blob;
+  const uploadAction = action === 'upload' ? 'upload' : 'secret_room_photo_upload';
   const uploadUrl = imageUpload
-    ? `${url}/functions/v1/archive?action=upload&caption=${encodeURIComponent(data.caption || '')}`
+    ? `${url}/functions/v1/archive?action=${uploadAction}&caption=${encodeURIComponent(data.caption || '')}`
     : `${url}/functions/v1/archive`;
   let result;
   try {
@@ -122,14 +154,14 @@ async function callArchive(action, data = {}, session = archiveSession) {
   return response;
 }
 
-function renderStories(stories) {
-  if (!storyList) return;
-  storyList.replaceChildren();
+function renderStories(stories, target = storyList, deleteAction = 'delete', refresh = refreshArchive, setStatus = setArchiveStatus, session = archiveSession) {
+  if (!target) return;
+  target.replaceChildren();
   if (!stories.length) {
     const empty = document.createElement('p');
     empty.className = 'story-empty';
     empty.textContent = 'Belum ada cerita. Tambahkan kenangan pertama di atas.';
-    storyList.append(empty);
+    target.append(empty);
     return;
   }
 
@@ -150,24 +182,35 @@ function renderStories(stories) {
     remove.addEventListener('click', async () => {
       if (!window.confirm(`Hapus cerita “${story.title}”?`)) return;
       try {
-        await callArchive('delete', { id: story.id });
-        await refreshArchive();
-        setArchiveStatus('Cerita dihapus.');
+        await callArchive(deleteAction, { id: story.id }, session);
+        await refresh();
+        setStatus('Cerita dihapus.', 'success');
       } catch (error) {
-        setArchiveStatus(error.message, 'error');
+        setStatus(error.message, 'error');
       }
     });
     article.append(title, time, body, remove);
-    storyList.append(article);
+    target.append(article);
   });
 }
 
-function renderPhotos(photos) {
-  if (!photoList || !photoEmpty) return;
-  archivePhotos = photos;
-  photoList.replaceChildren();
-  photoCount.textContent = `${photos.length}/${maxArchivePhotos}`;
-  photoEmpty.hidden = photos.length > 0;
+const archivePhotoUi = {
+  list: photoList, count: photoCount, empty: photoEmpty, form: photoUploadForm,
+  deleteAction: 'delete_photo', refresh: refreshArchive, status: setArchiveStatus,
+  getSession: () => archiveSession, getPhotos: () => archivePhotos, setPhotos: (photos) => { archivePhotos = photos; },
+};
+const secretRoomPhotoUi = {
+  list: secretRoomPhotoList, count: secretRoomPhotoCount, empty: secretRoomPhotoEmpty, form: secretRoomPhotoForm,
+  deleteAction: 'secret_room_photo_delete', refresh: refreshSecretRoom, status: setSecretRoomStatus,
+  getSession: () => secretRoomSession, getPhotos: () => secretRoomPhotos, setPhotos: (photos) => { secretRoomPhotos = photos; },
+};
+
+function renderPhotos(photos, ui = archivePhotoUi) {
+  if (!ui.list || !ui.empty || !ui.count || !ui.form) return;
+  ui.setPhotos(photos);
+  ui.list.replaceChildren();
+  ui.count.textContent = `${photos.length}/${maxArchivePhotos}`;
+  ui.empty.hidden = photos.length > 0;
   photos.forEach((photo) => {
     const figure = document.createElement('figure');
     figure.className = 'private-photo';
@@ -185,21 +228,21 @@ function renderPhotos(photos) {
       if (!window.confirm('Hapus foto ini dari arsip?')) return;
       remove.disabled = true;
       try {
-        await callArchive('delete_photo', { id: photo.id });
-        await refreshArchive();
-        setArchiveStatus('Foto dihapus.', 'success');
+        await callArchive(ui.deleteAction, { id: photo.id }, ui.getSession());
+        await ui.refresh();
+        ui.status('Foto dihapus.', 'success');
       } catch (error) {
-        setArchiveStatus(error.message, 'error');
+        ui.status(error.message, 'error');
         remove.disabled = false;
       }
     });
     figure.append(image, caption, remove);
-    photoList.append(figure);
+    ui.list.append(figure);
   });
 
   const isFull = photos.length >= maxArchivePhotos;
-  photoUploadForm.dataset.full = String(isFull);
-  photoUploadForm.querySelectorAll('input[type="file"], input[name="caption"], button[type="submit"]').forEach((control) => {
+  ui.form.dataset.full = String(isFull);
+  ui.form.querySelectorAll('input[type="file"], input[name="caption"], button[type="submit"]').forEach((control) => {
     control.disabled = isFull;
   });
 }
@@ -208,6 +251,13 @@ async function refreshArchive() {
   const result = await callArchive('list');
   renderStories(result.stories);
   renderPhotos(result.photos);
+}
+
+async function refreshSecretRoom() {
+  const result = await callArchive('secret_room_list', {}, secretRoomSession);
+  secretRoomStories = result.stories;
+  renderStories(result.stories, secretRoomStoryList, 'secret_room_story_delete', refreshSecretRoom, setSecretRoomStatus, secretRoomSession);
+  renderPhotos(result.photos, secretRoomPhotoUi);
 }
 
 function clearPhotoPreview() {
@@ -407,6 +457,154 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
       }
     } catch (error) {
       setArchiveStatus(error.message || 'Unggah foto gagal.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoomContent && secretRoomLock
+  && secretRoomStoryForm && secretRoomStoryTitle && secretRoomStoryBody && secretRoomStoryList
+  && secretRoomPhotoList && secretRoomPhotoCount && secretRoomPhotoEmpty && secretRoomPhotoForm
+  && secretRoomPhotoInput && secretRoomPhotoFileInput && secretRoomPhotoCaption
+  && secretRoomPhotoPreview && secretRoomPhotoPreviewImage && secretRoomPhotoPreviewCaption) {
+  secretRoomAccessForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const mode = event.submitter?.value === 'create' ? 'create' : 'unlock';
+    const password = secretRoomPassword.value.trim();
+    const buttons = secretRoomAccessForm.querySelectorAll('button[type="submit"]');
+    buttons.forEach((button) => { button.disabled = true; });
+    setSecretRoomStatus(mode === 'create' ? 'Membuat ruang rahasia…' : 'Mencari ruang…');
+
+    try {
+      const result = await callArchive(`secret_room_${mode}`, { password }, null);
+      secretRoomSession = result.session;
+      await refreshSecretRoom();
+      secretRoomAccessForm.hidden = true;
+      secretRoomContent.hidden = false;
+      secretRoomPassword.value = '';
+      setSecretRoomStatus(
+        mode === 'create'
+          ? 'Ruang berhasil dibuat. Simpan dan bagikan sandi ini; sandi tidak dapat dipulihkan.'
+          : 'Ruang rahasia terbuka.',
+        'success',
+      );
+    } catch (error) {
+      secretRoomSession = null;
+      secretRoomContent.hidden = true;
+      secretRoomAccessForm.hidden = false;
+      setSecretRoomStatus(error.message || 'Ruang rahasia gagal dibuka.', 'error');
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  });
+
+  secretRoomLock.addEventListener('click', () => {
+    secretRoomSession = null;
+    secretRoomPhotos = [];
+    secretRoomStories = [];
+    secretRoomStoryList.replaceChildren();
+    secretRoomPhotoList.replaceChildren();
+    secretRoomPhotoForm.reset();
+    selectedRoomPhoto = null;
+    clearRoomPhotoPreview();
+    secretRoomContent.hidden = true;
+    secretRoomAccessForm.hidden = false;
+    secretRoomPassword.value = '';
+    setSecretRoomStatus('Ruang terkunci. Masukkan sandi untuk membukanya.');
+  });
+
+  secretRoomStoryForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = secretRoomStoryForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    setSecretRoomStatus('Menyimpan cerita…');
+    try {
+      const result = await callArchive(
+        'secret_room_story_create',
+        { title: secretRoomStoryTitle.value, body: secretRoomStoryBody.value },
+        secretRoomSession,
+      );
+      secretRoomStoryForm.reset();
+      secretRoomStories = [result.story, ...secretRoomStories];
+      renderStories(secretRoomStories, secretRoomStoryList, 'secret_room_story_delete', refreshSecretRoom, setSecretRoomStatus, secretRoomSession);
+      setSecretRoomStatus('Cerita berhasil disimpan.', 'success');
+    } catch (error) {
+      setSecretRoomStatus(error.message, 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  let selectedRoomPhoto = null;
+  let roomPhotoPreviewUrl = null;
+  const clearRoomPhotoPreview = () => {
+    if (roomPhotoPreviewUrl) URL.revokeObjectURL(roomPhotoPreviewUrl);
+    roomPhotoPreviewUrl = null;
+    secretRoomPhotoPreviewImage.removeAttribute('src');
+    secretRoomPhotoPreview.hidden = true;
+    secretRoomPhotoPreviewCaption.textContent = '';
+  };
+  const handleRoomPhotoSelection = (event) => {
+    clearRoomPhotoPreview();
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) {
+      setSecretRoomStatus('Belum ada foto yang dipilih.');
+      return;
+    }
+    if (!isImageFile(file)) {
+      selectedRoomPhoto = null;
+      secretRoomPhotoInput.value = '';
+      secretRoomPhotoFileInput.value = '';
+      setSecretRoomStatus('File yang dipilih bukan gambar.', 'error');
+      return;
+    }
+    selectedRoomPhoto = file;
+    if (input === secretRoomPhotoInput) secretRoomPhotoFileInput.value = '';
+    else secretRoomPhotoInput.value = '';
+    roomPhotoPreviewUrl = URL.createObjectURL(file);
+    secretRoomPhotoPreviewImage.src = roomPhotoPreviewUrl;
+    secretRoomPhotoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
+    secretRoomPhotoPreview.hidden = false;
+    setSecretRoomStatus('Foto siap. Foto akan diperkecil sebelum diunggah.');
+  };
+  secretRoomPhotoInput.addEventListener('change', handleRoomPhotoSelection);
+  secretRoomPhotoFileInput.addEventListener('change', handleRoomPhotoSelection);
+  secretRoomPhotoCaption.addEventListener('input', () => {
+    if (!selectedRoomPhoto) return;
+    const caption = secretRoomPhotoCaption.value.trim();
+    secretRoomPhotoPreviewCaption.textContent = `${selectedRoomPhoto.name} · ${(selectedRoomPhoto.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${caption ? ` · ${caption}` : ''}`;
+  });
+
+  secretRoomPhotoForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!selectedRoomPhoto) {
+      setSecretRoomStatus('Pilih foto dari perangkat terlebih dahulu.', 'error');
+      return;
+    }
+    const submit = secretRoomPhotoForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    setSecretRoomStatus('Menyiapkan foto untuk diunggah…');
+    try {
+      const compressedPhoto = await preparePhoto(selectedRoomPhoto);
+      setSecretRoomStatus(`Mengunggah foto (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
+      const result = await callArchive(
+        'secret_room_photo_upload',
+        { image: compressedPhoto, caption: secretRoomPhotoCaption.value.trim() },
+        secretRoomSession,
+      );
+      secretRoomPhotoForm.reset();
+      selectedRoomPhoto = null;
+      clearRoomPhotoPreview();
+      if (result.photo) {
+        renderPhotos([result.photo, ...secretRoomPhotos.filter((photo) => photo.id !== result.photo.id)], secretRoomPhotoUi);
+      } else {
+        await refreshSecretRoom();
+      }
+      setSecretRoomStatus('Foto berhasil disimpan di ruang ini.', 'success');
+    } catch (error) {
+      setSecretRoomStatus(error.message || 'Unggah foto gagal.', 'error');
     } finally {
       submit.disabled = false;
     }
