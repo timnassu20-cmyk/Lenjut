@@ -10,6 +10,44 @@ alter table public.archive_stories enable row level security;
 revoke all on public.archive_stories from anon, authenticated;
 grant all on public.archive_stories to service_role;
 
+create table if not exists public.archive_photos (
+  id uuid primary key default gen_random_uuid(),
+  object_name text not null unique,
+  caption text not null default '' check (char_length(caption) <= 200),
+  created_at timestamptz not null default now()
+);
+alter table public.archive_photos enable row level security;
+revoke all on public.archive_photos from anon, authenticated;
+grant all on public.archive_photos to service_role;
+
+create or replace function public.archive_reserve_photo(p_caption text)
+returns table (id uuid, object_name text)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  photo_id uuid := gen_random_uuid();
+  caption_value text := trim(coalesce(p_caption, ''));
+begin
+  if char_length(caption_value) > 200 then
+    raise exception 'Caption foto maksimal 200 karakter.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('archive_photos_limit')::bigint);
+  if (select count(*) from public.archive_photos) >= 20 then
+    raise exception 'Arsip sudah mencapai batas maksimal 20 foto.';
+  end if;
+
+  insert into public.archive_photos (id, object_name, caption)
+  values (photo_id, photo_id::text || '.jpg', caption_value);
+
+  return query select photo_id, photo_id::text || '.jpg';
+end;
+$$;
+revoke all on function public.archive_reserve_photo(text) from public, anon, authenticated;
+grant execute on function public.archive_reserve_photo(text) to service_role;
+
 create table if not exists public.archive_pin_attempts (
   ip_hash text primary key,
   window_started_at timestamptz not null default now(),
@@ -73,3 +111,11 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('kenangan', 'kenangan', false, 8388608, array['image/jpeg'])
 on conflict (id) do update
 set public = false, file_size_limit = 8388608, allowed_mime_types = array['image/jpeg'];
+
+insert into public.archive_photos (object_name)
+select 'kelulusan-smp.jpg'
+where exists (
+  select 1 from storage.objects
+  where bucket_id = 'kenangan' and name = 'kelulusan-smp.jpg'
+)
+on conflict (object_name) do nothing;
