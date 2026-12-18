@@ -74,22 +74,22 @@ async function rest(path: string, init: RequestInit = {}) {
   headers.set("Authorization", `Bearer ${serviceKey!}`);
   if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
   const result = await fetch(`${baseUrl}/rest/v1/${path}`, { ...init, headers });
-  if (!result.ok) throw new Error("Penyimpanan arsip gagal memproses permintaan.");
+  if (!result.ok) {
+    let message = "Penyimpanan arsip gagal memproses permintaan.";
+    try {
+      const error = await result.json();
+      if (typeof error.message === "string") message = error.message;
+    } catch {
+      // Keep the generic storage error when the service response is not JSON.
+    }
+    throw new Error(message);
+  }
   if (result.status === 204) return null;
   return await result.json();
 }
 
-async function storageSignedUrl() {
-  const objectsResponse = await fetch(`${baseUrl}/storage/v1/object/list/kenangan`, {
-    method: "POST",
-    headers: serviceHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ prefix: "", limit: 100, search: "kelulusan-smp.jpg" }),
-  });
-  if (!objectsResponse.ok) throw new Error("Tidak dapat memeriksa foto arsip.");
-  const objects = await objectsResponse.json();
-  if (!objects.some((object: { name?: string }) => object.name === "kelulusan-smp.jpg")) return null;
-
-  const result = await fetch(`${baseUrl}/storage/v1/object/sign/kenangan/kelulusan-smp.jpg`, {
+async function storageSignedUrl(objectName: string) {
+  const result = await fetch(`${baseUrl}/storage/v1/object/sign/kenangan/${encodeURIComponent(objectName)}`, {
     method: "POST",
     headers: serviceHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ expiresIn: 3600 }),
@@ -143,8 +143,14 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
   switch (body.action) {
     case "list": {
       const stories = await rest("archive_stories?select=id,title,body,created_at&order=created_at.desc");
-      const photoUrl = await storageSignedUrl();
-      return response({ stories, photoUrl });
+      const photos = await rest("archive_photos?select=id,object_name,caption,created_at&order=created_at.desc");
+      const signedPhotos = await Promise.all(photos.map(async (photo: {
+        id: string;
+        object_name: string;
+        caption: string;
+        created_at: string;
+      }) => ({ ...photo, photoUrl: await storageSignedUrl(photo.object_name) })));
+      return response({ stories, photos: signedPhotos });
     }
     case "create": {
       const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -165,7 +171,22 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
       await rest(`archive_stories?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
       return response({ ok: true });
     }
+    case "delete_photo": {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID foto tidak valid." }, 400);
+      const rows = await rest(`archive_photos?id=eq.${encodeURIComponent(id)}&select=object_name`);
+      if (!rows.length) return response({ error: "Foto tidak ditemukan." }, 404);
+      const removed = await fetch(
+        `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(rows[0].object_name)}`,
+        { method: "DELETE", headers: serviceHeaders() },
+      );
+      if (!removed.ok) throw new Error("Foto gagal dihapus dari penyimpanan.");
+      await rest(`archive_photos?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+      return response({ ok: true });
+    }
     case "upload": {
+      const caption = typeof body.caption === "string" ? body.caption.trim() : "";
+      if (caption.length > 200) return response({ error: "Caption foto maksimal 200 karakter." }, 400);
       let image: Uint8Array;
       if (body.image instanceof Uint8Array) {
         image = body.image;
@@ -181,13 +202,32 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
       if (image.length > 8 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
         return response({ error: "Pilih foto JPEG dengan ukuran maksimal 8 MB." }, 400);
       }
-      const uploaded = await fetch(`${baseUrl}/storage/v1/object/kenangan/kelulusan-smp.jpg`, {
-        method: "POST",
-        headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "true" }),
-        body: image,
-      });
-      if (!uploaded.ok) throw new Error("Upload foto privat gagal.");
-      return response({ ok: true, photoUrl: await storageSignedUrl() });
+      let reservations: { id: string; object_name: string }[];
+      try {
+        reservations = await rest("rpc/archive_reserve_photo", {
+          method: "POST",
+          body: JSON.stringify({ p_caption: caption }),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("batas maksimal 20 foto")) {
+          return response({ error: error.message }, 409);
+        }
+        throw error;
+      }
+      const reservation = reservations[0];
+      if (!reservation) throw new Error("Tidak dapat menyiapkan penyimpanan foto.");
+      try {
+        const uploaded = await fetch(`${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(reservation.object_name)}`, {
+          method: "POST",
+          headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
+          body: image,
+        });
+        if (!uploaded.ok) throw new Error("Upload foto privat gagal.");
+      } catch (error) {
+        await rest(`archive_photos?id=eq.${encodeURIComponent(reservation.id)}`, { method: "DELETE" });
+        throw error;
+      }
+      return response({ ok: true });
     }
     default:
       return response({ error: "Permintaan arsip tidak dikenal." }, 400);
@@ -213,7 +253,11 @@ Deno.serve(async (request: Request) => {
       if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "image/jpeg") {
         return response({ error: "Format unggahan harus JPEG." }, 415);
       }
-      body = { action: "upload", image: new Uint8Array(await request.arrayBuffer()) };
+      body = {
+        action: "upload",
+        caption: new URL(request.url).searchParams.get("caption") ?? "",
+        image: new Uint8Array(await request.arrayBuffer()),
+      };
     } else {
       body = await request.json();
     }

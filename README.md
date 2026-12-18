@@ -14,12 +14,14 @@ Repo ini memiliki workflow untuk deploy otomatis fungsi `archive` ke project Sup
 ## Menyiapkan arsip privat
 
 1. Project Supabase sudah diarahkan dari frontend melalui `supabase-config.js`.
-2. Di Supabase Dashboard > **SQL Editor**, jalankan isi `supabase/schema.sql` sekali.
+2. Di Supabase Dashboard > **SQL Editor**, jalankan isi `supabase/schema.sql` sekali. Saat memperbarui arsip yang sudah ada, jalankan kembali SQL ini untuk membuat tabel foto; foto lama akan dimasukkan ke galeri.
 3. Di **Edge Functions → Secrets**, isi `ARCHIVE_PIN` dengan PIN baru yang tidak pernah dipublikasikan dan `ARCHIVE_SESSION_SECRET` dengan string acak rahasia minimal 32 karakter. Jangan commit atau bagikan secrets ini.
 4. Pastikan secrets bawaan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` tersedia untuk fungsi. Jangan pernah masukkan service-role key ke frontend atau GitHub repo.
 5. Setelah workflow pertama berhasil, buka situs dan gunakan PIN. Unggah JPG, PNG, atau WebP hingga 20 MB; browser mengecilkan foto dan mengubahnya ke JPEG sebelum diunggah ke bucket `kenangan` yang privat. Format yang tidak didukung browser (misalnya HEIC di beberapa perangkat) perlu dikonversi ke JPG terlebih dahulu.
 
-**Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat foto, membaca, menambah, dan menghapus cerita, serta mengganti foto. Jangan simpan informasi sangat sensitif.
+Arsip foto mendukung maksimal 20 foto, masing-masing dengan caption opsional hingga 200 karakter. Foto dapat dihapus dari galeri untuk menyediakan ruang.
+
+**Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat, menambah, dan menghapus foto serta cerita. Jangan simpan informasi sangat sensitif.
 
 Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwayat commit lama. Menghapusnya sepenuhnya memerlukan penulisan ulang riwayat Git.
 

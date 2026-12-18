@@ -54,9 +54,10 @@ const storyList = document.querySelector('#story-list');
 const photoUploadForm = document.querySelector('#photo-upload-form');
 const photoInput = document.querySelector('#private-photo-file');
 const photoFileInput = document.querySelector('#private-photo-file-browser');
-const privatePhoto = document.querySelector('#private-photo');
-const privatePhotoImage = document.querySelector('#private-photo-image');
+const photoList = document.querySelector('#private-photo-list');
+const photoCount = document.querySelector('#archive-photo-count');
 const photoEmpty = document.querySelector('#archive-photo-empty');
+const photoCaptionInput = document.querySelector('#photo-caption');
 const photoPreview = document.querySelector('#photo-preview');
 const photoPreviewImage = document.querySelector('#photo-preview-image');
 const photoPreviewCaption = document.querySelector('#photo-preview-caption');
@@ -69,6 +70,7 @@ const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let photoPreviewUrl = null;
 let selectedPhotoFile = null;
+const maxArchivePhotos = 20;
 
 function setArchiveStatus(message, state = 'info') {
   if (archiveStatus) {
@@ -91,9 +93,12 @@ function getArchiveConfig() {
 async function callArchive(action, data = {}, session = archiveSession) {
   const { url, anonKey } = getArchiveConfig();
   const imageUpload = action === 'upload' && data.image instanceof Blob;
+  const uploadUrl = imageUpload
+    ? `${url}/functions/v1/archive?action=upload&caption=${encodeURIComponent(data.caption || '')}`
+    : `${url}/functions/v1/archive`;
   let result;
   try {
-    result = await fetch(`${url}/functions/v1/archive${imageUpload ? '?action=upload' : ''}`, {
+    result = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
         apikey: anonKey,
@@ -156,18 +161,51 @@ function renderStories(stories) {
   });
 }
 
+function renderPhotos(photos) {
+  if (!photoList || !photoEmpty) return;
+  photoList.replaceChildren();
+  photoCount.textContent = `${photos.length}/${maxArchivePhotos}`;
+  photoEmpty.hidden = photos.length > 0;
+  photos.forEach((photo) => {
+    const figure = document.createElement('figure');
+    figure.className = 'private-photo';
+    const image = document.createElement('img');
+    image.src = photo.photoUrl;
+    image.alt = photo.caption || 'Foto kenangan pribadi';
+    image.loading = 'lazy';
+    const caption = document.createElement('figcaption');
+    caption.textContent = photo.caption || 'Tanpa caption';
+    const remove = document.createElement('button');
+    remove.className = 'photo-delete';
+    remove.type = 'button';
+    remove.textContent = 'Hapus foto';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('Hapus foto ini dari arsip?')) return;
+      remove.disabled = true;
+      try {
+        await callArchive('delete_photo', { id: photo.id });
+        await refreshArchive();
+        setArchiveStatus('Foto dihapus.', 'success');
+      } catch (error) {
+        setArchiveStatus(error.message, 'error');
+        remove.disabled = false;
+      }
+    });
+    figure.append(image, caption, remove);
+    photoList.append(figure);
+  });
+
+  const isFull = photos.length >= maxArchivePhotos;
+  photoUploadForm.dataset.full = String(isFull);
+  photoUploadForm.querySelectorAll('input[type="file"], input[name="caption"], button[type="submit"]').forEach((control) => {
+    control.disabled = isFull;
+  });
+}
+
 async function refreshArchive() {
   const result = await callArchive('list');
   renderStories(result.stories);
-  if (result.photoUrl) {
-    privatePhotoImage.src = result.photoUrl;
-    privatePhoto.hidden = false;
-    photoEmpty.hidden = true;
-  } else {
-    privatePhotoImage.removeAttribute('src');
-    privatePhoto.hidden = true;
-    photoEmpty.hidden = false;
-  }
+  renderPhotos(result.photos);
 }
 
 function clearPhotoPreview() {
@@ -181,7 +219,7 @@ function clearPhotoPreview() {
 function lockArchive(message = 'Arsip terkunci.') {
   archiveSession = null;
   if (archiveContent) archiveContent.hidden = true;
-  if (privatePhotoImage) privatePhotoImage.removeAttribute('src');
+  photoList?.replaceChildren();
   if (archiveForm) archiveForm.hidden = false;
   if (archivePin) {
     archivePin.value = '';
@@ -264,7 +302,7 @@ async function preparePhoto(file) {
   }
 }
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && photoFileInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -327,12 +365,17 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     else photoInput.value = '';
     photoPreviewUrl = URL.createObjectURL(file);
     photoPreviewImage.src = photoPreviewUrl;
-    photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
+    photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${photoCaptionInput.value.trim() ? ` · ${photoCaptionInput.value.trim()}` : ''}`;
     photoPreview.hidden = false;
     setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
   };
   photoInput.addEventListener('change', handlePhotoSelection);
   photoFileInput.addEventListener('change', handlePhotoSelection);
+  photoCaptionInput.addEventListener('input', () => {
+    if (!selectedPhotoFile) return;
+    const caption = photoCaptionInput.value.trim();
+    photoPreviewCaption.textContent = `${selectedPhotoFile.name} · ${(selectedPhotoFile.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${caption ? ` · ${caption}` : ''}`;
+  });
 
   photoUploadForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -348,7 +391,7 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     try {
       const compressedPhoto = await preparePhoto(file);
       setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
-      await callArchive('upload', { image: compressedPhoto });
+      await callArchive('upload', { image: compressedPhoto, caption: photoCaptionInput.value.trim() });
       photoUploadForm.reset();
       selectedPhotoFile = null;
       clearPhotoPreview();

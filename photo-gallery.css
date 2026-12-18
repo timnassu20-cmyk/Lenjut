@@ -1,0 +1,17 @@
+.photo-count{margin-left:5px;color:#9298a8;font-family:var(--mono);font-size:9px;font-weight:400}
+.private-photo-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.private-photo{min-width:0;overflow:hidden;margin:0 0 12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.025)}
+.private-photo img,.photo-preview img{display:block;width:100%;max-height:420px;aspect-ratio:4/3;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#080a10}
+.private-photo figcaption,.photo-preview figcaption,.archive-photo-empty{color:#9298a8;font-size:10px;line-height:1.7}
+.private-photo figcaption,.photo-preview figcaption{padding:8px 2px 0;overflow-wrap:anywhere}
+.photo-delete{margin:9px 2px 1px;padding:0;border:0;background:transparent;color:#ffaaa9;font:inherit;font-size:10px;cursor:pointer}
+.photo-upload{display:grid;gap:12px}
+.photo-caption-field{color:#d9dbe3;font-size:11px;font-weight:700}
+.photo-caption-field span{color:#858b9a;font-size:9px;font-weight:400}
+.photo-caption-input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:6px;background:#0b0e16;color:var(--text);font:inherit;font-size:12px}
+.photo-caption-input::placeholder{color:#656b7b}
+.photo-caption-input:focus{outline:0;border-color:rgba(168,139,255,.75);box-shadow:0 0 0 3px rgba(168,139,255,.12)}
+.photo-preview img{max-height:300px}
+.photo-submit{justify-self:start}
+.photo-upload[data-full=true] .photo-picker{opacity:.5;cursor:not-allowed}
+.photo-upload[data-full=true]::after{content:"Batas 20 foto tercapai. Hapus foto untuk menambahkan yang baru.";color:#ffaaa9;font-size:10px;line-height:1.6}
