@@ -328,7 +328,7 @@ function renderVideos(videos, ui = archiveVideoUi) {
   });
   const isFull = videos.length >= maxArchiveVideos;
   ui.form.dataset.full = String(isFull);
-  ui.form.querySelectorAll('input, button[type="submit"], .video-picker-trigger').forEach((control) => { control.disabled = isFull; });
+  ui.form.querySelectorAll('input, button[type="submit"]').forEach((control) => { control.disabled = isFull; });
 }
 
 function clearPrivateVideoList(list) {
@@ -468,16 +468,10 @@ async function preparePhoto(file) {
   }
 }
 
-function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, action }) {
+function setupVideoUpload({ inputs, captionInput, selection, form, ui, action }) {
   const fileInputs = inputs.filter(Boolean);
   if (!fileInputs.length || !captionInput || !selection || !form) return;
   let selectedVideo = null;
-  pickers.forEach((picker) => {
-    picker.addEventListener('click', () => {
-      const input = fileInputs.find((fileInput) => fileInput.id === picker.dataset.fileInput);
-      if (input && !input.disabled) input.click();
-    });
-  });
   form.addEventListener('reset', () => {
     selectedVideo = null;
     selection.hidden = true;
@@ -542,7 +536,6 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
 
 setupVideoUpload({
   inputs: [archiveVideoInput, archiveVideoFileInput],
-  pickers: [...(archiveVideoForm?.querySelectorAll('.video-picker-trigger') || [])],
   captionInput: archiveVideoCaption,
   selection: archiveVideoSelection,
   form: archiveVideoForm,
@@ -812,7 +805,6 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
 
 setupVideoUpload({
   inputs: [secretRoomVideoInput, secretRoomVideoFileInput],
-  pickers: [...(secretRoomVideoForm?.querySelectorAll('.video-picker-trigger') || [])],
   captionInput: secretRoomVideoCaption,
   selection: secretRoomVideoSelection,
   form: secretRoomVideoForm,
