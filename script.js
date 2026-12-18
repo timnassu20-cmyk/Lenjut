@@ -79,6 +79,7 @@ const archiveVideoCount = document.querySelector('#archive-video-count');
 const archiveVideoEmpty = document.querySelector('#archive-video-empty');
 const archiveVideoForm = document.querySelector('#archive-video-form');
 const archiveVideoInput = document.querySelector('#archive-video-file');
+const archiveVideoFileInput = document.querySelector('#archive-video-file-browser');
 const archiveVideoCaption = document.querySelector('#archive-video-caption');
 const archiveVideoSelection = document.querySelector('#archive-video-selection');
 const secretRoomAccessForm = document.querySelector('#secret-room-access-form');
@@ -106,6 +107,7 @@ const secretRoomVideoCount = document.querySelector('#secret-room-video-count');
 const secretRoomVideoEmpty = document.querySelector('#secret-room-video-empty');
 const secretRoomVideoForm = document.querySelector('#secret-room-video-form');
 const secretRoomVideoInput = document.querySelector('#secret-room-video-file');
+const secretRoomVideoFileInput = document.querySelector('#secret-room-video-file-browser');
 const secretRoomVideoCaption = document.querySelector('#secret-room-video-caption');
 const secretRoomVideoSelection = document.querySelector('#secret-room-video-selection');
 const archiveUploadStatus = document.createElement('p');
@@ -466,14 +468,15 @@ async function preparePhoto(file) {
   }
 }
 
-function setupVideoUpload({ input, captionInput, selection, form, ui, action }) {
-  if (!input || !captionInput || !selection || !form) return;
+function setupVideoUpload({ inputs, captionInput, selection, form, ui, action }) {
+  const fileInputs = inputs.filter(Boolean);
+  if (!fileInputs.length || !captionInput || !selection || !form) return;
   let selectedVideo = null;
   form.addEventListener('reset', () => {
     selectedVideo = null;
     selection.hidden = true;
   });
-  input.addEventListener('change', () => {
+  fileInputs.forEach((input) => input.addEventListener('change', () => {
     const file = input.files?.[0];
     selectedVideo = null;
     if (!file) {
@@ -484,15 +487,16 @@ function setupVideoUpload({ input, captionInput, selection, form, ui, action }) 
     try {
       getVideoContentType(file);
       selectedVideo = file;
+      fileInputs.filter((otherInput) => otherInput !== input).forEach((otherInput) => { otherInput.value = ''; });
       selection.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
       selection.hidden = false;
       ui.status('Video siap diunggah.');
     } catch (error) {
-      input.value = '';
+      fileInputs.forEach((fileInput) => { fileInput.value = ''; });
       selection.hidden = true;
       ui.status(error.message, 'error');
     }
-  });
+  }));
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -531,7 +535,7 @@ function setupVideoUpload({ input, captionInput, selection, form, ui, action }) 
 }
 
 setupVideoUpload({
-  input: archiveVideoInput,
+  inputs: [archiveVideoInput, archiveVideoFileInput],
   captionInput: archiveVideoCaption,
   selection: archiveVideoSelection,
   form: archiveVideoForm,
@@ -800,7 +804,7 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
 }
 
 setupVideoUpload({
-  input: secretRoomVideoInput,
+  inputs: [secretRoomVideoInput, secretRoomVideoFileInput],
   captionInput: secretRoomVideoCaption,
   selection: secretRoomVideoSelection,
   form: secretRoomVideoForm,
