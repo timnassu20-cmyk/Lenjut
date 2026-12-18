@@ -400,15 +400,11 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
       if (uploadResult.photo) {
         const existing = archivePhotos.filter((photo) => photo.id !== uploadResult.photo.id);
         renderPhotos([uploadResult.photo, ...existing]);
-      }
-      try {
+        setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
+      } else {
         await refreshArchive();
-      } catch (refreshError) {
-        // The upload itself succeeded; keep the local photo and report it separately.
-        setArchiveStatus('Foto berhasil disimpan, tetapi daftar belum dapat dimuat ulang.', 'success');
-        return;
+        setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
       }
-      setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
     } catch (error) {
       setArchiveStatus(error.message || 'Unggah foto gagal.', 'error');
     } finally {
