@@ -360,6 +360,21 @@
   background: rgba(var(--space-accent-rgb), .035);
 }
 
+.video-picker-trigger {
+  width: 100%;
+  color: #e4e6ed;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.video-picker-trigger:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
 .photo-picker:hover {
   border-color: rgba(var(--space-accent-rgb), .6);
   background: rgba(var(--space-accent-rgb), .075);
