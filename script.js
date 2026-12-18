@@ -1,11 +1,14 @@
 const menuToggle = document.querySelector('.menu-toggle');
 const navLinks = document.querySelector('.nav-links');
+const navOptions = document.querySelector('.nav-options');
+const privateSections = [...document.querySelectorAll('#arsip, #ruang-rahasia')];
 
 function closeMenu() {
   if (!menuToggle || !navLinks) return;
   menuToggle.setAttribute('aria-expanded', 'false');
   menuToggle.setAttribute('aria-label', 'Buka menu');
   navLinks.classList.remove('is-open');
+  if (navOptions) navOptions.open = false;
 }
 
 menuToggle?.addEventListener('click', () => {
@@ -16,7 +19,17 @@ menuToggle?.addEventListener('click', () => {
 });
 
 navLinks?.querySelectorAll('a').forEach((link) => {
-  link.addEventListener('click', closeMenu);
+  link.addEventListener('click', () => {
+    const sectionId = link.dataset.privateSection;
+    privateSections.forEach((section) => {
+      section.hidden = section.id !== sectionId;
+    });
+    closeMenu();
+  });
+});
+
+document.querySelector('.brand[href="#beranda"]')?.addEventListener('click', () => {
+  privateSections.forEach((section) => { section.hidden = true; });
 });
 
 document.addEventListener('keydown', (event) => {

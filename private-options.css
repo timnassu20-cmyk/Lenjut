@@ -1,0 +1,9 @@
+.nav-options{position:relative}
+.nav-options>summary{list-style:none;color:#c3c6d0;cursor:pointer;font-size:12px;font-weight:600}
+.nav-options>summary::-webkit-details-marker{display:none}
+.nav-options>summary::after{margin-left:7px;color:var(--violet);content:"⌄"}
+.nav-options[open]>summary{color:var(--text)}
+.nav-options-menu{position:absolute;z-index:12;top:calc(100% + 13px);right:0;display:grid;min-width:190px;padding:8px;border:1px solid var(--line);border-radius:7px;background:rgba(16,19,29,.98);box-shadow:0 18px 48px rgba(0,0,0,.32)}
+.nav-links .nav-options-menu a{display:block;padding:10px 12px;border-radius:4px}
+.nav-options-menu a:hover{background:rgba(168,139,255,.09)}
+@media(max-width:600px){.nav-options{padding:10px 0}.nav-options>summary{padding:2px 0}.nav-options-menu{position:static;min-width:0;margin-top:8px;padding:4px 0 4px 12px;border:0;border-left:1px solid rgba(168,139,255,.3);border-radius:0;background:transparent;box-shadow:none}}

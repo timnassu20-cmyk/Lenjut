@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="archive.css" />
     <link rel="stylesheet" href="photo-gallery.css" />
     <link rel="stylesheet" href="secret-room.css" />
+    <link rel="stylesheet" href="private-options.css" />
     <link rel="stylesheet" href="photo-picker.css" />
     <script src="supabase-config.js"></script>
     <script src="script.js" defer></script>
@@ -25,7 +26,14 @@
         <a class="brand" href="#beranda" aria-label="Kembali ke beranda"><span class="brand-mark">R</span><span>ruang<span class="brand-accent">rapaa</span></span></a>
         <button class="menu-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="nav-links"><span></span><span></span></button>
         <div class="nav-links" id="nav-links">
-          <a href="#tentang">Tentang</a><a href="#arsip">Arsip</a><a href="#ruang-rahasia">Ruang Rahasia</a><a href="#keahlian">Keahlian</a><a href="#proyek">Proyek</a>
+          <a href="#tentang">Tentang</a><a href="#keahlian">Keahlian</a><a href="#proyek">Proyek</a>
+          <details class="nav-options">
+            <summary>Opsi</summary>
+            <div class="nav-options-menu">
+              <a href="#arsip" data-private-section="arsip">Ruang Arsip</a>
+              <a href="#ruang-rahasia" data-private-section="ruang-rahasia">Ruang Rahasia</a>
+            </div>
+          </details>
           <a class="nav-contact" href="#kontak">Hubungi saya <span aria-hidden="true">↗</span></a>
         </div>
       </nav>
@@ -59,7 +67,7 @@
         <div class="stats-row reveal"><div><strong>01<span>+</span></strong><span>Rasa ingin tahu</span></div><div><strong>∞</strong><span>Ide yang dieksplorasi</span></div><div><strong>100<span>%</span></strong><span>Semangat belajar</span></div></div>
       </section>
 
-      <section class="section shell archive-section" id="arsip">
+      <section class="section shell archive-section" id="arsip" hidden>
         <div class="section-kicker reveal"><span>02</span> / RUANG ARSIP PRIVAT</div>
         <div class="archive-intro reveal"><div><h2 class="section-title">Cerita yang<br /><span class="muted-title">tetap tersimpan.</span></h2><p>Kumpulan cerita dan foto pribadi, disimpan dengan akses terlindungi.</p></div><form class="archive-unlock" id="archive-unlock-form"><div class="archive-lock-icon" aria-hidden="true">⌑</div><label for="archive-pin">PIN arsip</label><div class="archive-unlock-row"><input id="archive-pin" name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 digit" required /><button class="button button-primary" type="submit">Buka arsip <span aria-hidden="true">→</span></button></div><p class="archive-status" id="archive-status" role="status" aria-live="polite">Arsip terkunci.</p></form></div>
         <div class="archive-content" id="archive-content" hidden>
@@ -69,7 +77,7 @@
         </div>
       </section>
 
-      <section class="section shell archive-section secret-room-section" id="ruang-rahasia">
+      <section class="section shell archive-section secret-room-section" id="ruang-rahasia" hidden>
         <div class="section-kicker reveal"><span>03</span> / FITUR RAHASIA</div>
         <div class="archive-intro reveal">
           <div><h2 class="section-title">Ruang milikmu,<br /><span class="muted-title">sandi milikmu.</span></h2><p>Buat ruang cerita dan foto privat. Siapa pun yang mengetahui sandinya dapat membuka dan mengisi ruang yang sama.</p></div>
