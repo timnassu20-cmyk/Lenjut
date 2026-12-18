@@ -119,3 +119,6 @@ where exists (
   where bucket_id = 'kenangan' and name = 'kelulusan-smp.jpg'
 )
 on conflict (object_name) do nothing;
+
+-- Refresh PostgREST schema cache after adding archive_photos.
+notify pgrst, 'reload schema';
