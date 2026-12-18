@@ -14,14 +14,14 @@ Repo ini memiliki workflow untuk deploy otomatis fungsi `archive` ke project Sup
 ## Menyiapkan arsip privat
 
 1. Project Supabase sudah diarahkan dari frontend melalui `supabase-config.js`.
-2. Di Supabase Dashboard > **SQL Editor**, jalankan isi `supabase/schema.sql` sekali. Saat memperbarui arsip yang sudah ada, jalankan kembali SQL ini untuk membuat tabel foto; foto lama akan dimasukkan ke galeri.
+2. Di Supabase Dashboard > **SQL Editor**, jalankan isi `supabase/schema.sql`. Jalankan ulang setelah perubahan skema agar tabel video dan batas penyimpanan diperbarui; foto lama akan tetap tersedia.
 3. Di **Edge Functions → Secrets**, isi `ARCHIVE_PIN` dengan PIN baru yang tidak pernah dipublikasikan dan `ARCHIVE_SESSION_SECRET` dengan string acak rahasia minimal 32 karakter. Jangan commit atau bagikan secrets ini.
 4. Pastikan secrets bawaan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` tersedia untuk fungsi. Jangan pernah masukkan service-role key ke frontend atau GitHub repo.
 5. Setelah workflow pertama berhasil, buka situs dan gunakan PIN. Unggah JPG, PNG, atau WebP hingga 20 MB; browser mengecilkan foto dan mengubahnya ke JPEG sebelum diunggah ke bucket `kenangan` yang privat. Format yang tidak didukung browser (misalnya HEIC di beberapa perangkat) perlu dikonversi ke JPG terlebih dahulu.
 
-Arsip foto mendukung maksimal 20 foto, masing-masing dengan caption opsional hingga 200 karakter. Foto dapat dihapus dari galeri untuk menyediakan ruang.
+Arsip foto mendukung maksimal 20 foto, masing-masing dengan caption opsional hingga 200 karakter. Arsip juga mendukung maksimal 5 video, masing-masing maksimal 20 MB, dengan caption opsional hingga 200 karakter. Format video yang didukung: MP4, WebM, MOV, dan 3GP. Foto atau video dapat dihapus untuk menyediakan ruang.
 
-Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cerita dan hingga 20 foto. Sandi minimal 12 karakter, disimpan dalam bentuk hash, dan dipakai sebagai satu-satunya cara menemukan ruang. Sandi yang sama membuka ruang yang sama; bagikan hanya kepada orang tepercaya. Jalankan ulang `supabase/schema.sql` setelah pembaruan, lalu deploy fungsi `archive`.
+Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cerita, maksimal 20 foto, dan maksimal 5 video (maksimal 20 MB per video). Sandi minimal 12 karakter, disimpan dalam bentuk hash, dan dipakai sebagai satu-satunya cara menemukan ruang. Sandi yang sama membuka ruang yang sama; bagikan hanya kepada orang tepercaya. Setelah menjalankan ulang `supabase/schema.sql`, deploy fungsi `archive`.
 
 **Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat, menambah, dan menghapus foto serta cerita. Jangan simpan informasi sangat sensitif.
 
