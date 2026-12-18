@@ -22,7 +22,7 @@ jobs:
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.39.2
 
       - name: Deploy archive function
         run: supabase functions deploy archive --project-ref dgkrsnxnlhhxrtwkfwgf --no-verify-jwt --yes
