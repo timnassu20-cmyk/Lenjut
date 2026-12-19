@@ -19,9 +19,9 @@ Repo ini memiliki workflow untuk deploy otomatis fungsi `archive` ke project Sup
 4. Pastikan secrets bawaan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` tersedia untuk fungsi. Jangan pernah masukkan service-role key ke frontend atau GitHub repo.
 5. Setelah workflow pertama berhasil, buka situs dan gunakan PIN. Unggah JPG, PNG, atau WebP hingga 20 MB; browser mengecilkan foto dan mengubahnya ke JPEG sebelum diunggah ke bucket `kenangan` yang privat. Format yang tidak didukung browser (misalnya HEIC di beberapa perangkat) perlu dikonversi ke JPG terlebih dahulu.
 
-Arsip foto mendukung maksimal 20 foto, masing-masing dengan caption opsional hingga 200 karakter. Arsip juga mendukung maksimal 5 video, masing-masing maksimal 20 MB, dengan caption opsional hingga 200 karakter. Format video yang didukung: MP4, WebM, MOV, dan 3GP. Foto atau video dapat dihapus untuk menyediakan ruang.
+Bagian media Arsip menerima foto dan video dari pemilih yang sama. Batasnya maksimal 20 foto dan 5 video; setiap video maksimal 20 MB. Foto dan video dapat diberi caption opsional hingga 200 karakter, dan MP4, WebM, MOV, serta 3GP didukung sebagai format video. Media dapat dihapus untuk menyediakan ruang.
 
-Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cerita, maksimal 20 foto, dan maksimal 5 video (maksimal 20 MB per video). Sandi minimal 12 karakter, disimpan dalam bentuk hash, dan dipakai sebagai satu-satunya cara menemukan ruang. Sandi yang sama membuka ruang yang sama; bagikan hanya kepada orang tepercaya. Setelah menjalankan ulang `supabase/schema.sql`, deploy fungsi `archive`.
+Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cerita, maksimal 20 foto, dan maksimal 5 video (maksimal 20 MB per video) melalui bagian media yang sama. Sandi minimal 12 karakter, disimpan dalam bentuk hash, dan dipakai sebagai satu-satunya cara menemukan ruang. Sandi yang sama membuka ruang yang sama; bagikan hanya kepada orang tepercaya. Setelah menjalankan ulang `supabase/schema.sql`, deploy fungsi `archive`.
 
 **Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat, menambah, dan menghapus foto serta cerita. Jangan simpan informasi sangat sensitif.
 

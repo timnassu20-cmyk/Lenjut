@@ -74,14 +74,6 @@ const photoCaptionInput = document.querySelector('#photo-caption');
 const photoPreview = document.querySelector('#photo-preview');
 const photoPreviewImage = document.querySelector('#photo-preview-image');
 const photoPreviewCaption = document.querySelector('#photo-preview-caption');
-const archiveVideoList = document.querySelector('#archive-video-list');
-const archiveVideoCount = document.querySelector('#archive-video-count');
-const archiveVideoEmpty = document.querySelector('#archive-video-empty');
-const archiveVideoForm = document.querySelector('#archive-video-form');
-const archiveVideoInput = document.querySelector('#archive-video-file');
-const archiveVideoFileInput = document.querySelector('#archive-video-file-browser');
-const archiveVideoCaption = document.querySelector('#archive-video-caption');
-const archiveVideoSelection = document.querySelector('#archive-video-selection');
 const secretRoomAccessForm = document.querySelector('#secret-room-access-form');
 const secretRoomPassword = document.querySelector('#secret-room-password');
 const secretRoomStatus = document.querySelector('#secret-room-status');
@@ -102,14 +94,6 @@ const secretRoomPhotoCaption = document.querySelector('#secret-room-photo-captio
 const secretRoomPhotoPreview = document.querySelector('#secret-room-photo-preview');
 const secretRoomPhotoPreviewImage = document.querySelector('#secret-room-photo-preview-image');
 const secretRoomPhotoPreviewCaption = document.querySelector('#secret-room-photo-preview-caption');
-const secretRoomVideoList = document.querySelector('#secret-room-video-list');
-const secretRoomVideoCount = document.querySelector('#secret-room-video-count');
-const secretRoomVideoEmpty = document.querySelector('#secret-room-video-empty');
-const secretRoomVideoForm = document.querySelector('#secret-room-video-form');
-const secretRoomVideoInput = document.querySelector('#secret-room-video-file');
-const secretRoomVideoFileInput = document.querySelector('#secret-room-video-file-browser');
-const secretRoomVideoCaption = document.querySelector('#secret-room-video-caption');
-const secretRoomVideoSelection = document.querySelector('#secret-room-video-selection');
 const archiveUploadStatus = document.createElement('p');
 archiveUploadStatus.className = 'archive-status';
 archiveUploadStatus.setAttribute('role', 'status');
@@ -231,107 +215,77 @@ const archivePhotoUi = {
   list: photoList, count: photoCount, empty: photoEmpty, form: photoUploadForm,
   deleteAction: 'delete_photo', refresh: refreshArchive, status: setArchiveStatus,
   getSession: () => archiveSession, getPhotos: () => archivePhotos, setPhotos: (photos) => { archivePhotos = photos; },
+  videoDeleteAction: 'video_delete', getVideos: () => archiveVideos, setVideos: (videos) => { archiveVideos = videos; },
 };
 const secretRoomPhotoUi = {
   list: secretRoomPhotoList, count: secretRoomPhotoCount, empty: secretRoomPhotoEmpty, form: secretRoomPhotoForm,
   deleteAction: 'secret_room_photo_delete', refresh: refreshSecretRoom, status: setSecretRoomStatus,
   getSession: () => secretRoomSession, getPhotos: () => secretRoomPhotos, setPhotos: (photos) => { secretRoomPhotos = photos; },
-};
-const archiveVideoUi = {
-  list: archiveVideoList, count: archiveVideoCount, empty: archiveVideoEmpty, form: archiveVideoForm,
-  deleteAction: 'video_delete', refresh: refreshArchive, status: setArchiveStatus,
-  getSession: () => archiveSession, getVideos: () => archiveVideos, setVideos: (videos) => { archiveVideos = videos; },
-};
-const secretRoomVideoUi = {
-  list: secretRoomVideoList, count: secretRoomVideoCount, empty: secretRoomVideoEmpty, form: secretRoomVideoForm,
-  deleteAction: 'secret_room_video_delete', refresh: refreshSecretRoom, status: setSecretRoomStatus,
-  getSession: () => secretRoomSession, getVideos: () => secretRoomVideos, setVideos: (videos) => { secretRoomVideos = videos; },
+  videoDeleteAction: 'secret_room_video_delete', getVideos: () => secretRoomVideos, setVideos: (videos) => { secretRoomVideos = videos; },
 };
 
-function renderPhotos(photos, ui = archivePhotoUi) {
+function renderPhotos(photos, ui = archivePhotoUi, videos = []) {
   if (!ui.list || !ui.empty || !ui.count || !ui.form) return;
   ui.setPhotos(photos);
-  ui.list.replaceChildren();
-  ui.count.textContent = `${photos.length}/${maxArchivePhotos}`;
-  ui.empty.hidden = photos.length > 0;
-  photos.forEach((photo) => {
-    const figure = document.createElement('figure');
-    figure.className = 'private-photo';
-    const image = document.createElement('img');
-    image.src = photo.photoUrl;
-    image.alt = photo.caption || 'Foto kenangan pribadi';
-    image.loading = 'lazy';
-    const caption = document.createElement('figcaption');
-    caption.textContent = photo.caption || 'Tanpa caption';
-    const remove = document.createElement('button');
-    remove.className = 'photo-delete';
-    remove.type = 'button';
-    remove.textContent = 'Hapus foto';
-    remove.addEventListener('click', async () => {
-      if (!window.confirm('Hapus foto ini dari arsip?')) return;
-      remove.disabled = true;
-      try {
-        await callArchive(ui.deleteAction, { id: photo.id }, ui.getSession());
-        await ui.refresh();
-        ui.status('Foto dihapus.', 'success');
-      } catch (error) {
-        ui.status(error.message, 'error');
-        remove.disabled = false;
-      }
-    });
-    figure.append(image, caption, remove);
-    ui.list.append(figure);
-  });
-
-  const isFull = photos.length >= maxArchivePhotos;
-  ui.form.dataset.full = String(isFull);
-  ui.form.querySelectorAll('input[type="file"], input[name="caption"], button[type="submit"]').forEach((control) => {
-    control.disabled = isFull;
-  });
-}
-
-function renderVideos(videos, ui = archiveVideoUi) {
-  if (!ui.list || !ui.empty || !ui.count || !ui.form) return;
   ui.setVideos(videos);
   ui.list.replaceChildren();
-  ui.count.textContent = `${videos.length}/${maxArchiveVideos}`;
-  ui.empty.hidden = videos.length > 0;
-  videos.forEach((video) => {
+  ui.count.textContent = `${photos.length}/${maxArchivePhotos} foto · ${videos.length}/${maxArchiveVideos} video`;
+  ui.empty.hidden = photos.length + videos.length > 0;
+  const media = [
+    ...photos.map((item) => ({ ...item, mediaType: 'photo' })),
+    ...videos.map((item) => ({ ...item, mediaType: 'video' })),
+  ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  media.forEach((item) => {
     const figure = document.createElement('figure');
-    figure.className = 'private-video';
-    const player = document.createElement('video');
-    player.controls = true;
-    player.preload = 'metadata';
-    player.playsInline = true;
-    player.src = video.videoUrl;
-    player.setAttribute('aria-label', video.caption || 'Video kenangan pribadi');
+    figure.className = item.mediaType === 'video' ? 'private-photo private-video' : 'private-photo';
+    let mediaElement;
+    if (item.mediaType === 'video') {
+      mediaElement = document.createElement('video');
+      mediaElement.controls = true;
+      mediaElement.preload = 'metadata';
+      mediaElement.playsInline = true;
+      mediaElement.src = item.videoUrl;
+      mediaElement.setAttribute('aria-label', item.caption || 'Video kenangan pribadi');
+    } else {
+      mediaElement = document.createElement('img');
+      mediaElement.src = item.photoUrl;
+      mediaElement.alt = item.caption || 'Foto kenangan pribadi';
+      mediaElement.loading = 'lazy';
+    }
     const caption = document.createElement('figcaption');
-    caption.textContent = video.caption || 'Tanpa caption';
+    caption.textContent = item.caption || 'Tanpa caption';
     const remove = document.createElement('button');
     remove.className = 'photo-delete';
     remove.type = 'button';
-    remove.textContent = 'Hapus video';
+    remove.textContent = item.mediaType === 'video' ? 'Hapus video' : 'Hapus foto';
     remove.addEventListener('click', async () => {
-      if (!window.confirm('Hapus video ini?')) return;
+      const label = item.mediaType === 'video' ? 'video' : 'foto';
+      if (!window.confirm(`Hapus ${label} ini dari arsip?`)) return;
       remove.disabled = true;
       try {
-        await callArchive(ui.deleteAction, { id: video.id }, ui.getSession());
+        const deleteAction = item.mediaType === 'video' ? ui.videoDeleteAction : ui.deleteAction;
+        await callArchive(deleteAction, { id: item.id }, ui.getSession());
         await ui.refresh();
-        ui.status('Video dihapus.', 'success');
+        ui.status(`${label === 'video' ? 'Video' : 'Foto'} dihapus.`, 'success');
       } catch (error) {
         ui.status(error.message, 'error');
         remove.disabled = false;
       }
     });
-    figure.append(player, caption, remove);
+    figure.append(mediaElement, caption, remove);
     ui.list.append(figure);
   });
-  const isFull = videos.length >= maxArchiveVideos;
-  ui.form.dataset.full = String(isFull);
-  ui.form.querySelectorAll('input, button[type="submit"]').forEach((control) => { control.disabled = isFull; });
+
+  const allFull = photos.length >= maxArchivePhotos && videos.length >= maxArchiveVideos;
+  ui.form.dataset.full = String(allFull);
+  ui.form.querySelectorAll('input[type="file"], input[name="caption"], button[type="submit"]').forEach((control) => {
+    control.disabled = allFull;
+  });
+  ui.form.dataset.photoLimit = String(photos.length >= maxArchivePhotos);
+  ui.form.dataset.videoLimit = String(videos.length >= maxArchiveVideos);
 }
 
-function clearPrivateVideoList(list) {
+function clearPrivateMediaList(list) {
   list?.querySelectorAll('video').forEach((player) => {
     player.pause();
     player.removeAttribute('src');
@@ -343,22 +297,23 @@ function clearPrivateVideoList(list) {
 async function refreshArchive() {
   const result = await callArchive('list');
   renderStories(result.stories);
-  renderPhotos(result.photos);
-  renderVideos(result.videos);
+  renderPhotos(result.photos, archivePhotoUi, result.videos);
 }
 
 async function refreshSecretRoom() {
   const result = await callArchive('secret_room_list', {}, secretRoomSession);
   secretRoomStories = result.stories;
   renderStories(result.stories, secretRoomStoryList, 'secret_room_story_delete', refreshSecretRoom, setSecretRoomStatus, secretRoomSession);
-  renderPhotos(result.photos, secretRoomPhotoUi);
-  renderVideos(result.videos, secretRoomVideoUi);
+  renderPhotos(result.photos, secretRoomPhotoUi, result.videos);
 }
 
 function clearPhotoPreview() {
   if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
   photoPreviewUrl = null;
-  if (photoPreviewImage) photoPreviewImage.removeAttribute('src');
+  if (photoPreviewImage) {
+    photoPreviewImage.removeAttribute('src');
+    photoPreviewImage.hidden = false;
+  }
   if (photoPreview) photoPreview.hidden = true;
   if (photoPreviewCaption) photoPreviewCaption.textContent = '';
 }
@@ -366,10 +321,12 @@ function clearPhotoPreview() {
 function lockArchive(message = 'Arsip terkunci.') {
   archiveSession = null;
   if (archiveContent) archiveContent.hidden = true;
-  photoList?.replaceChildren();
-  clearPrivateVideoList(archiveVideoList);
+  clearPrivateMediaList(photoList);
   archivePhotos = [];
   archiveVideos = [];
+  photoUploadForm?.reset();
+  selectedPhotoFile = null;
+  clearPhotoPreview();
   if (archiveForm) archiveForm.hidden = false;
   if (archivePin) {
     archivePin.value = '';
@@ -468,81 +425,6 @@ async function preparePhoto(file) {
   }
 }
 
-function setupVideoUpload({ inputs, captionInput, selection, form, ui, action }) {
-  const fileInputs = inputs.filter(Boolean);
-  if (!fileInputs.length || !captionInput || !selection || !form) return;
-  let selectedVideo = null;
-  form.addEventListener('reset', () => {
-    selectedVideo = null;
-    selection.hidden = true;
-  });
-  fileInputs.forEach((input) => input.addEventListener('change', () => {
-    const file = input.files?.[0];
-    selectedVideo = null;
-    if (!file) {
-      selection.hidden = true;
-      ui.status('Belum ada video yang dipilih.');
-      return;
-    }
-    try {
-      getVideoContentType(file);
-      selectedVideo = file;
-      fileInputs.filter((otherInput) => otherInput !== input).forEach((otherInput) => { otherInput.value = ''; });
-      selection.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-      selection.hidden = false;
-      ui.status('Video siap diunggah.');
-    } catch (error) {
-      fileInputs.forEach((fileInput) => { fileInput.value = ''; });
-      selection.hidden = true;
-      ui.status(error.message, 'error');
-    }
-  }));
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!selectedVideo) {
-      ui.status('Pilih video dari perangkat terlebih dahulu.', 'error');
-      return;
-    }
-    const submit = form.querySelector('button[type="submit"]');
-    submit.disabled = true;
-    ui.status('Mengunggah video…');
-    try {
-      const contentType = getVideoContentType(selectedVideo);
-      const video = selectedVideo.type === contentType
-        ? selectedVideo
-        : new Blob([selectedVideo], { type: contentType });
-      const result = await callArchive(
-        action,
-        { video, caption: captionInput.value.trim() },
-        ui.getSession(),
-      );
-      form.reset();
-      selectedVideo = null;
-      selection.hidden = true;
-      if (result.video) {
-        renderVideos([result.video, ...ui.getVideos().filter((item) => item.id !== result.video.id)], ui);
-      } else {
-        await ui.refresh();
-      }
-      ui.status('Video berhasil disimpan.', 'success');
-    } catch (error) {
-      ui.status(error.message || 'Unggah video gagal.', 'error');
-    } finally {
-      submit.disabled = ui.getVideos().length >= maxArchiveVideos;
-    }
-  });
-}
-
-setupVideoUpload({
-  inputs: [archiveVideoInput, archiveVideoFileInput],
-  captionInput: archiveVideoCaption,
-  selection: archiveVideoSelection,
-  form: archiveVideoForm,
-  ui: archiveVideoUi,
-  action: 'video_upload',
-});
-
 if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -591,12 +473,15 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) {
-      setArchiveStatus('Belum ada foto yang dipilih.', 'info');
+      setArchiveStatus('Belum ada media yang dipilih.', 'info');
       return;
     }
-    if (!isImageFile(file)) {
+    const isPhoto = isImageFile(file);
+    try {
+      if (!isPhoto) getVideoContentType(file);
+    } catch (error) {
       selectedPhotoFile = null;
-      setArchiveStatus('File yang dipilih bukan gambar.', 'error');
+      setArchiveStatus(error.message, 'error');
       photoInput.value = '';
       photoFileInput.value = '';
       return;
@@ -604,50 +489,76 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     selectedPhotoFile = file;
     if (input === photoInput) photoFileInput.value = '';
     else photoInput.value = '';
-    photoPreviewUrl = URL.createObjectURL(file);
-    photoPreviewImage.src = photoPreviewUrl;
-    photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${photoCaptionInput.value.trim() ? ` · ${photoCaptionInput.value.trim()}` : ''}`;
+    if (isPhoto) {
+      photoPreviewUrl = URL.createObjectURL(file);
+      photoPreviewImage.src = photoPreviewUrl;
+      photoPreviewImage.hidden = false;
+      setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
+    } else {
+      photoPreviewImage.removeAttribute('src');
+      photoPreviewImage.hidden = true;
+      setArchiveStatus('Video siap diunggah.');
+    }
+    photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB${isPhoto ? ' sebelum dikompres' : ''}${photoCaptionInput.value.trim() ? ` · ${photoCaptionInput.value.trim()}` : ''}`;
     photoPreview.hidden = false;
-    setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
   };
   photoInput.addEventListener('change', handlePhotoSelection);
   photoFileInput.addEventListener('change', handlePhotoSelection);
   photoCaptionInput.addEventListener('input', () => {
     if (!selectedPhotoFile) return;
     const caption = photoCaptionInput.value.trim();
-    photoPreviewCaption.textContent = `${selectedPhotoFile.name} · ${(selectedPhotoFile.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${caption ? ` · ${caption}` : ''}`;
+    const isPhoto = isImageFile(selectedPhotoFile);
+    photoPreviewCaption.textContent = `${selectedPhotoFile.name} · ${(selectedPhotoFile.size / (1024 * 1024)).toFixed(1)} MB${isPhoto ? ' sebelum dikompres' : ''}${caption ? ` · ${caption}` : ''}`;
   });
 
   photoUploadForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const file = selectedPhotoFile;
     if (!file) {
-      setArchiveStatus('Pilih foto dari perangkat terlebih dahulu.', 'error');
+      setArchiveStatus('Pilih foto atau video dari perangkat terlebih dahulu.', 'error');
       return;
     }
 
     const submit = photoUploadForm.querySelector('button[type="submit"]');
+    const isPhoto = isImageFile(file);
+    if (isPhoto && archivePhotos.length >= maxArchivePhotos) {
+      setArchiveStatus('Arsip sudah mencapai batas 20 foto. Hapus foto untuk menambahkan yang baru.', 'error');
+      return;
+    }
+    if (!isPhoto && archiveVideos.length >= maxArchiveVideos) {
+      setArchiveStatus('Arsip sudah mencapai batas 5 video. Hapus video untuk menambahkan yang baru.', 'error');
+      return;
+    }
     submit.disabled = true;
-    setArchiveStatus('Menyiapkan foto untuk diunggah…');
     try {
-      const compressedPhoto = await preparePhoto(file);
-      setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
-      const uploadResult = await callArchive('upload', { image: compressedPhoto, caption: photoCaptionInput.value.trim() });
+      let uploadResult;
+      if (isPhoto) {
+        setArchiveStatus('Menyiapkan foto untuk diunggah…');
+        const compressedPhoto = await preparePhoto(file);
+        setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
+        uploadResult = await callArchive('upload', { image: compressedPhoto, caption: photoCaptionInput.value.trim() });
+      } else {
+        setArchiveStatus('Mengunggah video privat…');
+        const contentType = getVideoContentType(file);
+        const video = file.type === contentType ? file : new Blob([file], { type: contentType });
+        uploadResult = await callArchive('video_upload', { video, caption: photoCaptionInput.value.trim() });
+      }
       photoUploadForm.reset();
       selectedPhotoFile = null;
       clearPhotoPreview();
-      if (uploadResult.photo) {
-        const existing = archivePhotos.filter((photo) => photo.id !== uploadResult.photo.id);
-        renderPhotos([uploadResult.photo, ...existing]);
-        setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
+      if (uploadResult.photo || uploadResult.video) {
+        const newPhotos = uploadResult.photo ? [uploadResult.photo, ...archivePhotos] : archivePhotos;
+        const newVideos = uploadResult.video ? [uploadResult.video, ...archiveVideos] : archiveVideos;
+        renderPhotos(newPhotos, archivePhotoUi, newVideos);
+        setArchiveStatus(`${isPhoto ? 'Foto' : 'Video'} berhasil disimpan secara privat.`, 'success');
       } else {
         await refreshArchive();
-        setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
+        setArchiveStatus(`${isPhoto ? 'Foto' : 'Video'} berhasil disimpan secara privat.`, 'success');
       }
     } catch (error) {
       setArchiveStatus(error.message || 'Unggah foto gagal.', 'error');
     } finally {
-      submit.disabled = false;
+      submit.disabled = archivePhotos.length >= maxArchivePhotos && archiveVideos.length >= maxArchiveVideos;
     }
   });
 }
@@ -694,10 +605,8 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
     secretRoomVideos = [];
     secretRoomStories = [];
     secretRoomStoryList.replaceChildren();
-    secretRoomPhotoList.replaceChildren();
-    clearPrivateVideoList(secretRoomVideoList);
+    clearPrivateMediaList(secretRoomPhotoList);
     secretRoomPhotoForm.reset();
-    secretRoomVideoForm.reset();
     selectedRoomPhoto = null;
     clearRoomPhotoPreview();
     secretRoomContent.hidden = true;
@@ -734,6 +643,7 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
     if (roomPhotoPreviewUrl) URL.revokeObjectURL(roomPhotoPreviewUrl);
     roomPhotoPreviewUrl = null;
     secretRoomPhotoPreviewImage.removeAttribute('src');
+    secretRoomPhotoPreviewImage.hidden = false;
     secretRoomPhotoPreview.hidden = true;
     secretRoomPhotoPreviewCaption.textContent = '';
   };
@@ -742,72 +652,99 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) {
-      setSecretRoomStatus('Belum ada foto yang dipilih.');
+      setSecretRoomStatus('Belum ada media yang dipilih.');
       return;
     }
-    if (!isImageFile(file)) {
+    const isPhoto = isImageFile(file);
+    try {
+      if (!isPhoto) getVideoContentType(file);
+    } catch (error) {
       selectedRoomPhoto = null;
       secretRoomPhotoInput.value = '';
       secretRoomPhotoFileInput.value = '';
-      setSecretRoomStatus('File yang dipilih bukan gambar.', 'error');
+      setSecretRoomStatus(error.message, 'error');
       return;
     }
     selectedRoomPhoto = file;
     if (input === secretRoomPhotoInput) secretRoomPhotoFileInput.value = '';
     else secretRoomPhotoInput.value = '';
-    roomPhotoPreviewUrl = URL.createObjectURL(file);
-    secretRoomPhotoPreviewImage.src = roomPhotoPreviewUrl;
-    secretRoomPhotoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
+    if (isPhoto) {
+      roomPhotoPreviewUrl = URL.createObjectURL(file);
+      secretRoomPhotoPreviewImage.src = roomPhotoPreviewUrl;
+      secretRoomPhotoPreviewImage.hidden = false;
+      setSecretRoomStatus('Foto siap. Foto akan diperkecil sebelum diunggah.');
+    } else {
+      secretRoomPhotoPreviewImage.removeAttribute('src');
+      secretRoomPhotoPreviewImage.hidden = true;
+      setSecretRoomStatus('Video siap diunggah.');
+    }
+    secretRoomPhotoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB${isPhoto ? ' sebelum dikompres' : ''}`;
     secretRoomPhotoPreview.hidden = false;
-    setSecretRoomStatus('Foto siap. Foto akan diperkecil sebelum diunggah.');
   };
   secretRoomPhotoInput.addEventListener('change', handleRoomPhotoSelection);
   secretRoomPhotoFileInput.addEventListener('change', handleRoomPhotoSelection);
   secretRoomPhotoCaption.addEventListener('input', () => {
     if (!selectedRoomPhoto) return;
     const caption = secretRoomPhotoCaption.value.trim();
-    secretRoomPhotoPreviewCaption.textContent = `${selectedRoomPhoto.name} · ${(selectedRoomPhoto.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${caption ? ` · ${caption}` : ''}`;
+    const isPhoto = isImageFile(selectedRoomPhoto);
+    secretRoomPhotoPreviewCaption.textContent = `${selectedRoomPhoto.name} · ${(selectedRoomPhoto.size / (1024 * 1024)).toFixed(1)} MB${isPhoto ? ' sebelum dikompres' : ''}${caption ? ` · ${caption}` : ''}`;
   });
 
   secretRoomPhotoForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!selectedRoomPhoto) {
-      setSecretRoomStatus('Pilih foto dari perangkat terlebih dahulu.', 'error');
+      setSecretRoomStatus('Pilih foto atau video dari perangkat terlebih dahulu.', 'error');
       return;
     }
     const submit = secretRoomPhotoForm.querySelector('button[type="submit"]');
+    const isPhoto = isImageFile(selectedRoomPhoto);
+    if (isPhoto && secretRoomPhotos.length >= maxArchivePhotos) {
+      setSecretRoomStatus('Ruang ini sudah mencapai batas 20 foto. Hapus foto untuk menambahkan yang baru.', 'error');
+      return;
+    }
+    if (!isPhoto && secretRoomVideos.length >= maxArchiveVideos) {
+      setSecretRoomStatus('Ruang ini sudah mencapai batas 5 video. Hapus video untuk menambahkan yang baru.', 'error');
+      return;
+    }
     submit.disabled = true;
-    setSecretRoomStatus('Menyiapkan foto untuk diunggah…');
     try {
-      const compressedPhoto = await preparePhoto(selectedRoomPhoto);
-      setSecretRoomStatus(`Mengunggah foto (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
-      const result = await callArchive(
-        'secret_room_photo_upload',
-        { image: compressedPhoto, caption: secretRoomPhotoCaption.value.trim() },
-        secretRoomSession,
-      );
+      let result;
+      if (isPhoto) {
+        setSecretRoomStatus('Menyiapkan foto untuk diunggah…');
+        const compressedPhoto = await preparePhoto(selectedRoomPhoto);
+        setSecretRoomStatus(`Mengunggah foto (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
+        result = await callArchive(
+          'secret_room_photo_upload',
+          { image: compressedPhoto, caption: secretRoomPhotoCaption.value.trim() },
+          secretRoomSession,
+        );
+      } else {
+        setSecretRoomStatus('Mengunggah video…');
+        const contentType = getVideoContentType(selectedRoomPhoto);
+        const video = selectedRoomPhoto.type === contentType
+          ? selectedRoomPhoto
+          : new Blob([selectedRoomPhoto], { type: contentType });
+        result = await callArchive(
+          'secret_room_video_upload',
+          { video, caption: secretRoomPhotoCaption.value.trim() },
+          secretRoomSession,
+        );
+      }
       secretRoomPhotoForm.reset();
       selectedRoomPhoto = null;
       clearRoomPhotoPreview();
-      if (result.photo) {
-        renderPhotos([result.photo, ...secretRoomPhotos.filter((photo) => photo.id !== result.photo.id)], secretRoomPhotoUi);
+      if (result.photo || result.video) {
+        const newPhotos = result.photo ? [result.photo, ...secretRoomPhotos] : secretRoomPhotos;
+        const newVideos = result.video ? [result.video, ...secretRoomVideos] : secretRoomVideos;
+        renderPhotos(newPhotos, secretRoomPhotoUi, newVideos);
       } else {
         await refreshSecretRoom();
       }
-      setSecretRoomStatus('Foto berhasil disimpan di ruang ini.', 'success');
+      setSecretRoomStatus(`${isPhoto ? 'Foto' : 'Video'} berhasil disimpan di ruang ini.`, 'success');
     } catch (error) {
       setSecretRoomStatus(error.message || 'Unggah foto gagal.', 'error');
     } finally {
-      submit.disabled = false;
+      submit.disabled = secretRoomPhotos.length >= maxArchivePhotos && secretRoomVideos.length >= maxArchiveVideos;
     }
   });
 }
-
-setupVideoUpload({
-  inputs: [secretRoomVideoInput, secretRoomVideoFileInput],
-  captionInput: secretRoomVideoCaption,
-  selection: secretRoomVideoSelection,
-  form: secretRoomVideoForm,
-  ui: secretRoomVideoUi,
-  action: 'secret_room_video_upload',
-});
